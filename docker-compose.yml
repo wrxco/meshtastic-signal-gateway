@@ -1,0 +1,47 @@
+services:
+  signal-cli:
+    image: registry.gitlab.com/packaging/signal-cli/signal-cli-native:latest
+    container_name: msg-signal-cli
+    command:
+      - -a
+      - ${SIGNAL_ACCOUNT}
+      - daemon
+      - --http=0.0.0.0:8080
+      - --receive-mode=manual
+    volumes:
+      - ./data/signal-cli:/var/lib/signal-cli
+    ports:
+      - "${SIGNAL_HTTP_BIND:-127.0.0.1}:8080:8080"
+    restart: unless-stopped
+
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: meshtastic-signal-gateway
+    depends_on:
+      - signal-cli
+    env_file:
+      - .env
+    volumes:
+      - ./config/config.yaml:/srv/gateway/config/config.yaml:ro
+      - ./data/gateway:/data
+    ports:
+      - "${METRICS_HTTP_BIND:-127.0.0.1}:9108:9108"
+    command: ["--config", "/srv/gateway/config/config.yaml"]
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 256
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.healthcheck", "--config", "/srv/gateway/config/config.yaml"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
